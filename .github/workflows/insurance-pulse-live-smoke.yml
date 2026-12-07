@@ -30,6 +30,7 @@ jobs:
           node --input-type=module <<'NODE' > /tmp/insurance-pulse-smoke.log 2>&1
           import { chromium } from 'playwright';
           import assert from 'node:assert/strict';
+          import { deflateSync } from 'node:zlib';
 
           const url = 'https://unfilterzin.github.io/un-filter-zin-preview/insurance-pulse/?smoke=' + process.env.GITHUB_SHA;
           const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -43,7 +44,7 @@ jobs:
             for (let attempt = 0; attempt < 12; attempt++) {
               try {
                 response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
-                if (response?.status() === 200 && await page.locator('h1').count() && (await page.content()).includes('const monthSelect=') && (await page.content()).includes('function mergePrivateData')) break;
+                if (response?.status() === 200 && await page.locator('h1').count() && (await page.content()).includes('const monthSelect=') && (await page.content()).includes('function mergePrivateData') && (await page.content()).includes('function applyPrivateLink')) break;
               } catch (e) { console.log('URL attempt', attempt + 1, String(e).slice(0, 170)); }
               await page.waitForTimeout(5000);
             }
@@ -126,6 +127,29 @@ jobs:
             assert.ok(persisted.entries.some(e=>e.id==='new-private-sample'),'New private event imported');
             await page.reload({waitUntil:'domcontentloaded'});
             assert.ok(await page.evaluate(()=>db.entries.some(e=>e.id==='new-private-sample')), 'Imported event retained after browser reload');
+            // Test one-click private link using generic synthetic data only.
+            await page.evaluate(() => { db.entries.push({id:'old-health-sample',date:'2027-06-23',title:'Star Health renewal',amount:34951,kind:'health',status:'pending'}); persist(); });
+            const hashCalendar={
+              format:'insurance-pulse-local-checklist-v1',
+              entries:[
+                {id:'new-health-sample',date:'2027-06-28',title:'Star Health half-yearly review',amount:5826,kind:'health',status:'pending',notes:'Generic test quote'},
+                {id:'new-income-sample',date:'2027-01-25',title:'Sample recurring income',amount:100,kind:'income',status:'pending'}
+              ]
+            };
+            const compressed=deflateSync(Buffer.from(JSON.stringify(hashCalendar))).toString('base64url');
+            const hashPage=await context.newPage();
+            await hashPage.goto(url+'#ip-private-v1='+compressed,{waitUntil:'domcontentloaded',timeout:20000});
+            await hashPage.waitForFunction(()=>document.getElementById('importResult')?.textContent?.includes('Private 2027 calendar updated'),null,{timeout:7000});
+            assert.equal(await hashPage.evaluate(()=>location.hash),'','Private URL fragment removed after opening');
+            const newStorage=await hashPage.evaluate(()=>JSON.parse(localStorage.getItem('insurance-planner-v1')));
+            assert.equal(newStorage.entries.filter(e=>e.id==='old-health-sample').length,1,'Existing health row retained');
+            assert.equal(newStorage.entries.find(e=>e.id==='old-health-sample').amount,5826,'Earlier renewal estimate corrected');
+            assert.equal(newStorage.entries.filter(e=>e.title.includes('Star Health')).length,1,'No duplicate health event');
+            assert.ok(newStorage.history.some(h=>h.month==='2027-01'),'Month closing preserved with one-click import');
+            assert.ok(newStorage.entries.some(e=>e.id==='new-income-sample'),'One-click private calendar merged');
+            await hashPage.reload({waitUntil:'domcontentloaded'});
+            assert.ok(await hashPage.evaluate(()=>db.entries.some(e=>e.id==='new-income-sample')),'One-click update persisted');
+            console.log('PASS: private one-click link, no public data, corrected older health estimate, no duplicate, preserved history, reloaded');
             assert.deepEqual(errors, [], 'No browser JavaScript errors');
             console.log('PASS: Live GitHub Pages HTTP, monthly, yearly, descriptions, edit, actuals, persistence, reminders, audit, mobile.');
           } finally {
