@@ -78,8 +78,11 @@ jobs:
 
             await page.locator('[data-view=yearly]').click();
             await page.locator('#yearChoose').selectOption('2027');
+            await page.waitForTimeout(250);
+            console.log('Year control=',await page.locator('#yearChoose').inputValue());
+            console.log('All month tile values=',await page.locator('[data-month]').evaluateAll(els=>els.map(x=>x.getAttribute('data-month'))));
             assert.equal(await page.locator('[data-month]').count(), 12, 'All 12 month tiles');
-            assert.match(await page.locator('[data-month="2027-02"]').innerText(), /5,000/, 'Yearly total matches monthly');
+            assert.match(await page.locator('[data-month="2027-02"]').innerText({timeout:3000}), /5,000/, 'Yearly total matches monthly');
             await page.locator('[data-month="2027-02"]').click();
             assert.match(await page.locator('#content').innerText(), /Chrome smoke test premium/, 'Month drill-down works');
 
