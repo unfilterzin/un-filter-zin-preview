@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   chrome-smoke:
@@ -26,7 +26,8 @@ jobs:
           google-chrome --version
       - name: Test public URL and monthly/yearly interactions
         run: |
-          node --input-type=module <<'NODE'
+          set +e
+          node --input-type=module <<'NODE' > /tmp/insurance-pulse-smoke.log 2>&1
           import { chromium } from 'playwright';
           import assert from 'node:assert/strict';
 
@@ -103,3 +104,27 @@ jobs:
             await browser.close();
           }
           NODE
+          result=$?
+          cat /tmp/insurance-pulse-smoke.log
+          exit $result
+
+      - name: Record safe diagnostics for verification
+        if: always()
+        run: |
+          mkdir -p diagnostics
+          {
+            echo "GitHub Pages Insurance Pulse public smoke test"
+            echo "Commit: ${GITHUB_SHA}"
+            echo "Requested URL: https://unfilterzin.github.io/un-filter-zin-preview/insurance-pulse/"
+            echo "HTTP probe:"
+            curl -sSIL --max-time 20 https://unfilterzin.github.io/un-filter-zin-preview/insurance-pulse/ | head -30 || true
+            echo "Automated browser test output:"
+            cat /tmp/insurance-pulse-smoke.log 2>/dev/null || echo "Browser log not produced"
+          } > diagnostics/insurance-pulse-smoke-result.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add diagnostics/insurance-pulse-smoke-result.txt
+          if ! git diff --cached --quiet; then
+            git commit -m "Record Insurance Pulse public browser smoke test diagnostics"
+            git push
+          fi
