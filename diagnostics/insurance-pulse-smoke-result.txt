@@ -1,5 +1,5 @@
 GitHub Pages Insurance Pulse public smoke test
-Commit: a31d53f5b17c3b48b096f3b34d4b84073864d737
+Commit: ea3035e58f0be451aee765300c0a79112946f695
 Requested URL: https://unfilterzin.github.io/un-filter-zin-preview/insurance-pulse/
 HTTP probe:
 HTTP/2 200 
@@ -9,21 +9,21 @@ last-modified: Mon, 07 Dec 2026 17:10:24 GMT
 access-control-allow-origin: *
 strict-transport-security: max-age=31556952
 etag: "6b16e880-5497"
-expires: Mon, 07 Dec 2026 17:28:37 GMT
+expires: Mon, 07 Dec 2026 17:29:07 GMT
 cache-control: max-age=600
 x-proxy-cache: MISS
-x-github-request-id: DD1E:324A62:431B6:49B23:6B16EA6D
-x-github-edge-region: westus3
+x-github-request-id: 21FE:235DA7:375B55:3C457A:6B16EA8B
+x-github-edge-region: iad
 accept-ranges: bytes
 age: 0
-date: Mon, 07 Dec 2026 17:18:37 GMT
+date: Mon, 07 Dec 2026 17:19:07 GMT
 via: 1.1 varnish
-x-served-by: cache-sjc10043-SJC
+x-served-by: cache-chi-kmdw8640021-CHI
 x-cache: MISS
 x-cache-hits: 0
-x-timer: S1796663917.012626,VS0,VE94
+x-timer: S1796663948.894292,VS0,VE54
 vary: Accept-Encoding
-x-fastly-request-id: 4f847d280b8a5984c71e5a5b655d05b26d5cb55b
+x-fastly-request-id: 72c9e973079a417e8b5f8a30d28ca7b5b1a0a0b0
 content-length: 21655
 
 Automated browser test output:
