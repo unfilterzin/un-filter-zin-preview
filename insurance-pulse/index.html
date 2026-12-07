@@ -75,9 +75,9 @@ function mergePrivateData(incoming){
   const next={...item,id,title:item.title.trim(),amount:Number(item.amount)};
   let index=existing.get(id);
   if(index===undefined){
-   const policy=(v)=>String(v.title||'').match(/\\b(?:0\\d{8}|\\d{12,18})\\b/)?.[0]||null;
+   const policy=(v)=>String(v.title||'').match(/\b(?:0\d{8}|\d{12,18})\b/)?.[0]||null;
    const a=policy(next);
-   const channel=(v)=>/star\\s*health/i.test(v.title)?'star':/niva\\s*bupa.*(?:bob|bank of baroda)/i.test(v.title)?'niva-bob':/niva\\s*bupa.*(?:individual|33392496202602|3392496202401)/i.test(v.title)?'niva-individual':null;
+   const channel=(v)=>/star\s*health/i.test(v.title)?'star':/niva\s*bupa.*(?:bob|bank of baroda)/i.test(v.title)?'niva-bob':/niva\s*bupa.*(?:individual|33392496202602|3392496202401)/i.test(v.title)?'niva-individual':null;
    const aGroup=channel(next),sameMonth=(x)=>x.date.slice(0,7)===next.date.slice(0,7);
    const isPayment=(v)=>['premium','health','conditional'].includes(v.kind);
    index=db.entries.findIndex(x=>{
