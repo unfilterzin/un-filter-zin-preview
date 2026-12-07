@@ -3,7 +3,7 @@
 </style></head><body><main class="wrap"><header class="top"><div class="brand"><i>✦</i> Insurance <b>Pulse</b></div><div><button class="btn soft" id="backup">↓ Backup</button> <label class="btn soft" for="importFile" style="display:inline-block;cursor:pointer">↑ Import</label><input type="file" id="importFile" accept=".json,application/json"></div></header>
 <section class="hero"><div><small>YOUR MONEY. YOUR MONTH. YOUR MOVE.</small><h1>Pay it. <em>Claim it.</em><br>Never miss it.</h1><p>Your free, personal insurance calendar. Update premiums, income, milestones and reminders every month—right in Chrome.</p></div><div class="chip">✓ YOU'VE<br> GOT THIS!</div></section>
 <nav class="tabs" id="tabs"><button data-view="monthly" class="on">Monthly view</button><button data-view="yearly">Yearly view</button><button data-view="reminders">Reminders</button><button data-view="audit">Checks & audit</button></nav>
-<section class="card" id="private-import-panel"><h3>🔒 Your private monthly checklist</h3><p style="color:#707a9b;font-size:13px">Have a checklist from your ChatGPT insurance review? Select its private JSON file to <strong>merge it safely</strong> into this Chrome browser. Your existing payment statuses and monthly closing history are preserved. Nothing is uploaded to GitHub.</p><label class="btn" for="importFile" style="display:inline-block;cursor:pointer">＋ Merge private checklist</label><small id="importResult" style="display:block;margin-top:10px;color:#387a5b" aria-live="polite"></small></section>
+<section class="card" id="private-import-panel"><h3>🔒 Your private monthly checklist</h3><p style="color:#707a9b;font-size:13px">Have a checklist from your ChatGPT insurance review? Select its private JSON file to <strong>merge it safely</strong> into this Chrome browser. Your existing payment statuses and monthly closing history are preserved. Nothing is uploaded to GitHub. A private one-click update link can also apply a corrected calendar without uploading a file.</p><label class="btn" for="importFile" style="display:inline-block;cursor:pointer">＋ Merge private checklist</label><small id="importResult" style="display:block;margin-top:10px;color:#387a5b" aria-live="polite"></small></section>
 <div id="content"></div><p class="footer">Insurance Pulse is a planning tool, not an insurer or bank connection. Figures entered by you remain in this browser's local storage—not on GitHub. The public website contains no personal insurance records. Browser reminders appear while this page is open; they are not guaranteed background notifications. Never mark money received without checking your bank or insurer.</p></main>
 <div id="modalbg" class="modalbg"><section class="modal"><h2 id="modalTitle">Event details</h2><div id="modalContent"></div><div class="modalBtns"><button class="btn soft" onclick="closeModal()">Close</button><button class="btn" id="saveEvent">Save changes</button></div></section></div>
 <script>
@@ -41,6 +41,29 @@ function render(){
 }
 function shift(n){let [y,m]=month.split('-').map(Number),d=new Date(y,m-1+n,1);month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');year=d.getFullYear();render()}
 document.getElementById('backup').onclick=()=>{const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download='insurance-pulse-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+
+// Private one-click update: data travels in the URL fragment, never in a GitHub file
+// or HTTP request. The fragment is removed immediately on opening, before decoding.
+async function applyPrivateLink(){
+ const prefix='#ip-private-v1=';
+ if(!location.hash.startsWith(prefix))return;
+ const encoded=location.hash.slice(prefix.length);
+ try{history.replaceState(null,'',location.pathname+location.search);}catch{}
+ const result=document.getElementById('importResult');
+ if(encoded.length>20000||encoded.length<20){result.textContent='Private update link invalid or too large. Use the JSON import instead.';return;}
+ try{
+  if(typeof DecompressionStream!=='function')throw Error('Your browser does not support private quick-import. Use Merge private checklist.');
+  const padded=encoded.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-encoded.length%4)%4);
+  const packed=Uint8Array.from(atob(padded),c=>c.charCodeAt(0));
+  const source=new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate'));
+  const data=JSON.parse(await new Response(source).text());
+  if(data.format!=='insurance-pulse-private-v1' && !Array.isArray(data.entries))throw Error('Unknown private calendar format.');
+  const stats=mergePrivateData(data);
+  month='2027-01';year=2027;setView('yearly');
+  result.textContent='✓ Private 2027 calendar updated: '+stats.inserted+' new, '+stats.updated+' corrected. Saved earlier payments and monthly history are retained. No records were uploaded.';
+  result.scrollIntoView({block:'center',behavior:'smooth'});
+ }catch(error){result.textContent='Could not apply private update: '+String(error?.message||error)+'. Use the private JSON file with Merge private checklist.';}
+}
 function mergePrivateData(incoming){
  if(!incoming||!Array.isArray(incoming.entries)||incoming.entries.length>1500)throw new Error('Invalid or oversized insurance checklist');
  let inserted=0,updated=0;
@@ -51,7 +74,22 @@ function mergePrivateData(incoming){
   const id=String(item.id||('private-'+item.date+'-'+item.title.trim().slice(0,35)));
   const next={...item,id,title:item.title.trim(),amount:Number(item.amount)};
   let index=existing.get(id);
-  if(index===undefined){ index=db.entries.findIndex(x=>x.date===next.date&&x.kind===next.kind&&x.title.toLowerCase()===next.title.toLowerCase()); }
+  if(index===undefined){
+   const policy=(v)=>String(v.title||'').match(/\\b(?:0\\d{8}|\\d{12,18})\\b/)?.[0]||null;
+   const a=policy(next);
+   const channel=(v)=>/star\\s*health/i.test(v.title)?'star':/niva\\s*bupa.*(?:bob|bank of baroda)/i.test(v.title)?'niva-bob':/niva\\s*bupa.*(?:individual|33392496202602|3392496202401)/i.test(v.title)?'niva-individual':null;
+   const aGroup=channel(next),sameMonth=(x)=>x.date.slice(0,7)===next.date.slice(0,7);
+   const isPayment=(v)=>['premium','health','conditional'].includes(v.kind);
+   index=db.entries.findIndex(x=>{
+    if(!x||typeof x.date!=='string'||x.date.slice(0,4)!==next.date.slice(0,4))return false;
+    if(x.date===next.date&&x.kind===next.kind&&x.title.toLowerCase()===next.title.toLowerCase())return true;
+    const b=policy(x),bGroup=channel(x);
+    const sameIdentity=(a&&b&&a===b)||(aGroup&&bGroup&&aGroup===bGroup);
+    if(!sameIdentity)return false;
+    if(next.kind==='income'||next.kind==='maturity')return x.kind===next.kind&&sameMonth(x);
+    return isPayment(next)&&isPayment(x)&&sameMonth(x);
+   });
+  }
   if(index===undefined||index<0){db.entries.push(next);existing.set(id,db.entries.length-1);inserted++;}
   else{
    const before=db.entries[index];
@@ -72,5 +110,5 @@ document.getElementById('importFile').onchange=e=>{
  reader.onload=()=>{try{mergePrivateData(JSON.parse(String(reader.result)))}catch(err){document.getElementById('importResult').textContent='Could not import: '+String(err.message||err)}finally{e.target.value='';}};
  reader.readAsText(file);
 };
-document.getElementById('modalbg').onclick=e=>{if(e.target.id==='modalbg')closeModal()};render();
+document.getElementById('modalbg').onclick=e=>{if(e.target.id==='modalbg')closeModal()};render();applyPrivateLink();
 </script></body></html>
