@@ -3,6 +3,7 @@
 </style></head><body><main class="wrap"><header class="top"><div class="brand"><i>✦</i> Insurance <b>Pulse</b></div><div><button class="btn soft" id="backup">↓ Backup</button> <label class="btn soft" for="importFile" style="display:inline-block;cursor:pointer">↑ Import</label><input type="file" id="importFile" accept=".json,application/json"></div></header>
 <section class="hero"><div><small>YOUR MONEY. YOUR MONTH. YOUR MOVE.</small><h1>Pay it. <em>Claim it.</em><br>Never miss it.</h1><p>Your free, personal insurance calendar. Update premiums, income, milestones and reminders every month—right in Chrome.</p></div><div class="chip">✓ YOU'VE<br> GOT THIS!</div></section>
 <nav class="tabs" id="tabs"><button data-view="monthly" class="on">Monthly view</button><button data-view="yearly">Yearly view</button><button data-view="reminders">Reminders</button><button data-view="audit">Checks & audit</button></nav>
+<section class="card" id="private-import-panel"><h3>🔒 Your private monthly checklist</h3><p style="color:#707a9b;font-size:13px">Have a checklist from your ChatGPT insurance review? Select its private JSON file to <strong>merge it safely</strong> into this Chrome browser. Your existing payment statuses and monthly closing history are preserved. Nothing is uploaded to GitHub.</p><label class="btn" for="importFile" style="display:inline-block;cursor:pointer">＋ Merge private checklist</label><small id="importResult" style="display:block;margin-top:10px;color:#387a5b" aria-live="polite"></small></section>
 <div id="content"></div><p class="footer">Insurance Pulse is a planning tool, not an insurer or bank connection. Figures entered by you remain in this browser's local storage—not on GitHub. The public website contains no personal insurance records. Browser reminders appear while this page is open; they are not guaranteed background notifications. Never mark money received without checking your bank or insurer.</p></main>
 <div id="modalbg" class="modalbg"><section class="modal"><h2 id="modalTitle">Event details</h2><div id="modalContent"></div><div class="modalBtns"><button class="btn soft" onclick="closeModal()">Close</button><button class="btn" id="saveEvent">Save changes</button></div></section></div>
 <script>
@@ -40,6 +41,36 @@ function render(){
 }
 function shift(n){let [y,m]=month.split('-').map(Number),d=new Date(y,m-1+n,1);month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');year=d.getFullYear();render()}
 document.getElementById('backup').onclick=()=>{const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download='insurance-pulse-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
-document.getElementById('importFile').onchange=e=>{let f=e.target.files[0];if(!f)return;let r=new FileReader;r.onload=()=>{try{let d=JSON.parse(r.result);if(!Array.isArray(d.entries))throw new Error('Invalid backup');db={...defaultData,...d};persist();render();alert('Your Insurance Pulse backup has been restored on this browser.')}catch(err){alert('Could not read this backup. Please select the JSON file saved by Insurance Pulse.')}};r.readAsText(f)};
+function mergePrivateData(incoming){
+ if(!incoming||!Array.isArray(incoming.entries)||incoming.entries.length>1500)throw new Error('Invalid or oversized insurance checklist');
+ let inserted=0,updated=0;
+ const existing=new Map(db.entries.map((e,i)=>[String(e.id),i]));
+ try{localStorage.setItem(key+'-before-import-'+new Date().toISOString().slice(0,10),JSON.stringify(db));}catch{}
+ for(const item of incoming.entries){
+  if(!item||typeof item.title!=='string'||!item.title.trim()||!/^\\d{4}-\\d{2}-\\d{2}$/.test(item.date)||!['premium','income','health','maturity','conditional','check'].includes(item.kind)||!Number.isFinite(Number(item.amount))||Number(item.amount)<0)continue;
+  const id=String(item.id||('private-'+item.date+'-'+item.title.trim().slice(0,35)));
+  const next={...item,id,title:item.title.trim(),amount:Number(item.amount)};
+  let index=existing.get(id);
+  if(index===undefined){ index=db.entries.findIndex(x=>x.date===next.date&&x.kind===next.kind&&x.title.toLowerCase()===next.title.toLowerCase()); }
+  if(index===undefined||index<0){db.entries.push(next);existing.set(id,db.entries.length-1);inserted++;}
+  else{
+   const before=db.entries[index];
+   const oldNote=(before.notes||'').trim(),newNote=(next.notes||'').trim();
+   db.entries[index]={...before,title:next.title,date:next.date,kind:next.kind,amount:next.amount,notes:newNote&&oldNote&&newNote!==oldNote?newNote+' | Previous local note: '+oldNote:(newNote||oldNote),status:before.status==='pending'?(next.status||'pending'):before.status,actualAmount:before.actualAmount??next.actualAmount,actualDate:before.actualDate??next.actualDate,evidence:before.evidence||next.evidence};
+   updated++;
+  }
+ }
+ db.history=Array.isArray(db.history)?db.history:[];
+ db.reminders=db.reminders||{};
+ if(incoming.reminders&&typeof incoming.reminders==='object')for(const [id,val] of Object.entries(incoming.reminders))if(!(id in db.reminders))db.reminders[id]=!!val;
+ persist();month='2026-12';year=2026;setView('monthly');
+ document.getElementById('importResult').textContent='✓ '+inserted+' new entries added; '+updated+' existing entries refreshed. Your previous records and closing history were kept.';
+ return {inserted,updated};
+}
+document.getElementById('importFile').onchange=e=>{
+ const file=e.target.files?.[0];if(!file)return;const reader=new FileReader();
+ reader.onload=()=>{try{mergePrivateData(JSON.parse(String(reader.result)))}catch(err){document.getElementById('importResult').textContent='Could not import: '+String(err.message||err)}finally{e.target.value='';}};
+ reader.readAsText(file);
+};
 document.getElementById('modalbg').onclick=e=>{if(e.target.id==='modalbg')closeModal()};render();
 </script></body></html>
