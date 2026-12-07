@@ -1,41 +1,50 @@
 GitHub Pages Insurance Pulse public smoke test
-Commit: 5a1799a001e9644b8d8bae3871a7432ec4ccc89a
+Commit: 8a6f9fc57fc7b8f408632542b861513f409360ef
 Requested URL: https://unfilterzin.github.io/un-filter-zin-preview/insurance-pulse/
 HTTP probe:
 HTTP/2 200 
 server: GitHub.com
 content-type: text/html; charset=utf-8
-last-modified: Mon, 07 Dec 2026 17:04:30 GMT
+last-modified: Mon, 07 Dec 2026 17:05:10 GMT
 access-control-allow-origin: *
 strict-transport-security: max-age=31556952
-etag: "6b16e71e-5366"
-expires: Mon, 07 Dec 2026 17:14:36 GMT
+etag: "6b16e746-5366"
+expires: Mon, 07 Dec 2026 17:16:15 GMT
 cache-control: max-age=600
 x-proxy-cache: MISS
-x-github-request-id: 6038:64F2C:1C729D:220840:6B16E724
-x-github-edge-region: iad
+x-github-request-id: 8060:300DA6:78BB:D02A:6B16E787
+x-github-edge-region: westus2
 accept-ranges: bytes
 age: 0
-date: Mon, 07 Dec 2026 17:04:36 GMT
+date: Mon, 07 Dec 2026 17:06:15 GMT
 via: 1.1 varnish
-x-served-by: cache-chi-kmdw8640052-CHI
+x-served-by: cache-bfi-krnt7300078-BFI
 x-cache: MISS
 x-cache-hits: 0
-x-timer: S1796663076.287920,VS0,VE68
+x-timer: S1796663176.668301,VS0,VE85
 vary: Accept-Encoding
-x-fastly-request-id: 1fe599aa3785bb3fa1944bee3ea28c55f0cd7f7f
+x-fastly-request-id: 80fc3e07979259b03c9c9c4eed9281b440ab884f
 content-length: 21350
 
 Automated browser test output:
+Year control= 2027
+All month tile values= [
+  '0-01', '0-02',
+  '0-03', '0-04',
+  '0-05', '0-06',
+  '0-07', '0-08',
+  '0-09', '0-10',
+  '0-11', '0-12'
+]
 node:internal/modules/run_main:123
     triggerUncaughtException(
     ^
 
-locator.innerText: Timeout 30000ms exceeded.
+locator.innerText: Timeout 3000ms exceeded.
 Call log:
   - waiting for locator('[data-month="2027-02"]')
 
-    at /home/runner/work/un-filter-zin-preview/un-filter-zin-preview/[eval1]:52:61 {
+    at /home/runner/work/un-filter-zin-preview/un-filter-zin-preview/[eval1]:55:61 {
   log: [ `  - waiting for locator('[data-month="2027-02"]')` ],
   name: 'TimeoutError'
 }
