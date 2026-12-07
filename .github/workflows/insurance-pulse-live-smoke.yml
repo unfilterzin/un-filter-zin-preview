@@ -19,10 +19,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install browser
+      - name: Install Playwright driver for preinstalled Chrome
         run: |
-          npm install --no-save --no-package-lock playwright@1.58.2
-          npx playwright install --with-deps chromium
+          npm install --no-save --no-package-lock playwright@1.65.2
+          command -v google-chrome
+          google-chrome --version
       - name: Test public URL and monthly/yearly interactions
         run: |
           node --input-type=module <<'NODE'
@@ -30,7 +31,7 @@ jobs:
           import assert from 'node:assert/strict';
 
           const url = 'https://unfilterzin.github.io/un-filter-zin-preview/insurance-pulse/';
-          const browser = await chromium.launch({ headless: true });
+          const browser = await chromium.launch({ channel: 'chrome', headless: true });
           const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
           const page = await context.newPage();
           const errors = [];
