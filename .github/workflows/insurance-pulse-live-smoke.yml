@@ -1,0 +1,104 @@
+name: Insurance Pulse Chrome Smoke Test
+
+on:
+  push:
+    paths:
+      - 'insurance-pulse/**'
+      - '.github/workflows/insurance-pulse-live-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chrome-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Test public URL and monthly/yearly interactions
+        run: |
+          node --input-type=module <<'NODE'
+          import { chromium } from 'playwright';
+          import assert from 'node:assert/strict';
+
+          const url = 'https://unfilterzin.github.io/un-filter-zin-preview/insurance-pulse/';
+          const browser = await chromium.launch({ headless: true });
+          const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+          const page = await context.newPage();
+          const errors = [];
+          page.on('pageerror', e => errors.push(String(e)));
+
+          try {
+            let response;
+            for (let attempt = 0; attempt < 12; attempt++) {
+              try {
+                response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+                if (response?.status() === 200 && await page.locator('h1').count()) break;
+              } catch (e) { console.log('URL attempt', attempt + 1, String(e).slice(0, 170)); }
+              await page.waitForTimeout(5000);
+            }
+            assert.equal(response?.status(), 200, 'Public page HTTP 200');
+            assert.match(await page.title(), /Insurance Pulse/, 'Page title');
+
+            const nav = page.locator('#tabs button');
+            assert.equal(await nav.count(), 4, 'Four navigation tabs');
+            assert.ok(await page.locator('#chooseMonth').count(), 'Monthly view opens');
+            await page.locator('#chooseMonth').fill('2027-02');
+
+            await page.locator('#addEvent').click();
+            assert.equal(await page.locator('#modalbg').evaluate(x=>x.style.display), 'flex', 'Add modal opens');
+            await page.locator('#evTitle').fill('Chrome smoke test premium');
+            await page.locator('#evDate').fill('2027-02-28');
+            await page.locator('#evAmount').fill('5000');
+            await page.locator('#evKind').selectOption('premium');
+            await page.locator('#evNotes').fill('Test only; local browser data.');
+            await page.locator('#saveEvent').click();
+            assert.match(await page.locator('#content').innerText(), /Chrome smoke test premium/, 'Monthly event visible');
+            assert.match(await page.locator('#content').innerText(), /5,000/, 'Monthly premium total updated');
+
+            const event = page.locator('.event').filter({hasText:'Chrome smoke test premium'});
+            await event.locator('button.main').click();
+            assert.equal(await page.locator('#modalbg').evaluate(x=>x.style.display), 'flex', 'Description click opens');
+            assert.equal(await page.locator('#evNotes').inputValue(), 'Test only; local browser data.');
+            await page.locator('#evActual').fill('4900');
+            await page.locator('#evActualDate').fill('2027-02-28');
+            await page.locator('#evStatus').selectOption('paid');
+            await page.locator('#saveEvent').click();
+            assert.match(await page.locator('#content').innerText(), /4,900/, 'Actual amount appears');
+
+            await page.locator('[data-view=yearly]').click();
+            await page.locator('#yearChoose').selectOption('2027');
+            assert.equal(await page.locator('[data-month]').count(), 12, 'All 12 month tiles');
+            assert.match(await page.locator('[data-month="2027-02"]').innerText(), /5,000/, 'Yearly total matches monthly');
+            await page.locator('[data-month="2027-02"]').click();
+            assert.match(await page.locator('#content').innerText(), /Chrome smoke test premium/, 'Month drill-down works');
+
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await page.locator('#chooseMonth').fill('2027-02');
+            assert.match(await page.locator('#content').innerText(), /Chrome smoke test premium/, 'Event retained after reload');
+            assert.match(await page.locator('#content').innerText(), /4,900/, 'Actual retained after reload');
+
+            await page.locator('[data-view=reminders]').click();
+            assert.match(await page.locator('#content').innerText(), /reminder/i, 'Reminders view');
+            await page.locator('[data-view=audit]').click();
+            assert.match(await page.locator('#content').innerText(), /Data quality/i, 'Audit view');
+
+            const mobile = await context.newPage({ viewport: { width: 390, height: 844 } });
+            const mobileResponse = await mobile.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+            assert.equal(mobileResponse?.status(), 200, 'Mobile width HTTP 200');
+            assert.ok(await mobile.locator('#tabs button').count() >= 4, 'Mobile navigation available');
+
+            assert.deepEqual(errors, [], 'No browser JavaScript errors');
+            console.log('PASS: Live GitHub Pages HTTP, monthly, yearly, descriptions, edit, actuals, persistence, reminders, audit, mobile.');
+          } finally {
+            await browser.close();
+          }
+          NODE
