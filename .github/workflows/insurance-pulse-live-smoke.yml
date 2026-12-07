@@ -43,7 +43,7 @@ jobs:
             for (let attempt = 0; attempt < 12; attempt++) {
               try {
                 response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
-                if (response?.status() === 200 && await page.locator('h1').count() && (await page.content()).includes('const monthSelect=')) break;
+                if (response?.status() === 200 && await page.locator('h1').count() && (await page.content()).includes('const monthSelect=') && (await page.content()).includes('function mergePrivateData')) break;
               } catch (e) { console.log('URL attempt', attempt + 1, String(e).slice(0, 170)); }
               await page.waitForTimeout(5000);
             }
@@ -106,6 +106,26 @@ jobs:
             assert.equal(mobileResponse?.status(), 200, 'Mobile width HTTP 200');
             assert.ok(await mobile.locator('#tabs button').count() >= 4, 'Mobile navigation available');
 
+            // Private JSON import must merge with existing browser data, not overwrite it.
+            await page.evaluate(() => { db.history=[{month:'2027-01',note:'Sample prior closed month'}]; persist(); });
+            const existingRecord=await page.evaluate(()=>db.entries.find(e=>e.title==='Chrome smoke test premium'));
+            const sampleImport={
+              entries:[
+                {id:existingRecord.id,date:'2027-02-28',title:'Chrome smoke test premium',amount:4200,kind:'premium',status:'pending',notes:'Newer planned quote'},
+                {id:'new-private-sample',date:'2026-12-11',title:'Generic private sample premium',amount:100,kind:'premium',status:'pending',notes:'Generic test, no personal information'}
+              ]
+            };
+            await page.locator('#importFile').setInputFiles({name:'local_sample.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(sampleImport))});
+            assert.match(await page.locator('#importResult').innerText(), /1 new entries added; 1 existing entries refreshed/, 'Non-destructive merge feedback');
+            const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('insurance-planner-v1')));
+            const existingAfter=persisted.entries.find(e=>e.id===existingRecord.id);
+            assert.equal(existingAfter.status,'paid','Existing completed status retained');
+            assert.equal(existingAfter.actualAmount,4900,'Existing actual payment retained');
+            assert.equal(existingAfter.amount,4200,'Latest verified planned amount applied');
+            assert.ok(persisted.history.some(h=>h.month==='2027-01'),'Month closing history preserved');
+            assert.ok(persisted.entries.some(e=>e.id==='new-private-sample'),'New private event imported');
+            await page.reload({waitUntil:'domcontentloaded'});
+            assert.ok(await page.evaluate(()=>db.entries.some(e=>e.id==='new-private-sample')), 'Imported event retained after browser reload');
             assert.deepEqual(errors, [], 'No browser JavaScript errors');
             console.log('PASS: Live GitHub Pages HTTP, monthly, yearly, descriptions, edit, actuals, persistence, reminders, audit, mobile.');
           } finally {
