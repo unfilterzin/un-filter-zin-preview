@@ -54,6 +54,7 @@ jobs:
             assert.equal(await nav.count(), 4, 'Four navigation tabs');
             assert.ok(await page.locator('#chooseMonth').count(), 'Monthly view opens');
             await page.locator('#chooseMonth').fill('2027-02');
+            console.log('Month state after selection=',await page.evaluate(()=>({month,year})));
 
             await page.locator('#addEvent').click();
             assert.equal(await page.locator('#modalbg').evaluate(x=>x.style.display), 'flex', 'Add modal opens');
@@ -77,9 +78,12 @@ jobs:
             assert.match(await page.locator('#content').innerText(), /4,900/, 'Actual amount appears');
 
             await page.locator('[data-view=yearly]').click();
+            console.log('State entering yearly=',await page.evaluate(()=>({month,year})));
             await page.locator('#yearChoose').selectOption('2027');
             await page.waitForTimeout(250);
             console.log('Year control=',await page.locator('#yearChoose').inputValue());
+            console.log('Year state=',await page.evaluate(()=>({month,year}))); 
+            console.log('Browser errors=',errors);
             console.log('All month tile values=',await page.locator('[data-month]').evaluateAll(els=>els.map(x=>x.getAttribute('data-month'))));
             assert.equal(await page.locator('[data-month]').count(), 12, 'All 12 month tiles');
             assert.match(await page.locator('[data-month="2027-02"]').innerText({timeout:3000}), /5,000/, 'Yearly total matches monthly');
